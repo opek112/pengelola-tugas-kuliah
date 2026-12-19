@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../data/models/mata_kuliah.dart';
+import '../data/models/tugas.dart';
+import '../viewmodel/mata_kuliah_view_model.dart';
+import '../viewmodel/tugas_view_model.dart';
 
 class TugasFormPage extends StatefulWidget {
-  const TugasFormPage({super.key});
+  const TugasFormPage({super.key, this.tugas});
+  final Tugas? tugas;
 
   @override
   State<TugasFormPage> createState() => _TugasFormPageState();
@@ -9,18 +16,21 @@ class TugasFormPage extends StatefulWidget {
 
 class _TugasFormPageState extends State<TugasFormPage> {
   final _formKey = GlobalKey<FormState>();
-  final _judulController = TextEditingController();
-  final _deskripsiController = TextEditingController();
+  late final TextEditingController _judulController;
+  late final TextEditingController _deskripsiController;
+  int? _mataKuliahId;
+  DateTime? _deadline;
+  bool _menyimpan = false;
 
-  String? mataKuliah;
-  DateTime? deadline;
-
-  final List<String> daftarMataKuliah = [
-    'Pemrograman Mobile',
-    'Basis Data',
-    'Interoperabilitas',
-    'Rekayasa Perangkat Lunak',
-  ];
+  @override
+  void initState() {
+    super.initState();
+    final tugas = widget.tugas;
+    _judulController = TextEditingController(text: tugas?.judul ?? '');
+    _deskripsiController = TextEditingController(text: tugas?.deskripsi ?? '');
+    _mataKuliahId = tugas?.mataKuliahId;
+    _deadline = tugas?.tenggat;
+  }
 
   @override
   void dispose() {
@@ -29,137 +39,181 @@ class _TugasFormPageState extends State<TugasFormPage> {
     super.dispose();
   }
 
-  Future<void> pilihTanggal() async {
+  Future<void> _pilihTanggal() async {
+    final now = DateTime.now();
     final tanggal = await showDatePicker(
       context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime.now(),
-      lastDate: DateTime(2035),
+      initialDate: _deadline ?? now,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
     );
-
-    if (tanggal != null) {
-      setState(() => deadline = tanggal);
-    }
+    if (tanggal != null) setState(() => _deadline = tanggal);
   }
 
-  void simpanTugas() {
+  Future<void> _simpan() async {
     if (!_formKey.currentState!.validate()) return;
-
-    if (mataKuliah == null || deadline == null) {
+    if (_mataKuliahId == null || _deadline == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Lengkapi mata kuliah dan deadline'),
-        ),
+        const SnackBar(content: Text('Pilih mata kuliah dan deadline.')),
       );
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Form berhasil divalidasi'),
+    setState(() => _menyimpan = true);
+    final vm = context.read<TugasViewModel>();
+    final tugas = Tugas(
+      id: widget.tugas?.id,
+      mataKuliahId: _mataKuliahId!,
+      judul: _judulController.text.trim(),
+      deskripsi: _deskripsiController.text.trim().isEmpty
+          ? null
+          : _deskripsiController.text.trim(),
+      tenggat: DateTime(
+        _deadline!.year,
+        _deadline!.month,
+        _deadline!.day,
+        23,
+        59,
       ),
+      status: widget.tugas?.status ?? StatusTugas.belum,
     );
 
-    Navigator.pop(context);
+    final berhasil = widget.tugas == null
+        ? await vm.tambahTugas(tugas) != null
+        : await vm.ubahTugas(tugas);
+
+    if (!mounted) return;
+    setState(() => _menyimpan = false);
+    if (berhasil) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.tugas == null
+                ? 'Tugas berhasil ditambahkan.'
+                : 'Tugas berhasil diperbarui.',
+          ),
+        ),
+      );
+      Navigator.pop(context, true);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(vm.errorMessage ?? 'Gagal menyimpan tugas.')),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final mataKuliahVm = context.watch<MataKuliahViewModel>();
+    final daftar = mataKuliahVm.mataKuliah;
+    final idValid = daftar.any((m) => m.id == _mataKuliahId);
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tambah Tugas'),
+        title: Text(widget.tugas == null ? 'Tambah Tugas' : 'Edit Tugas'),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Informasi Tugas',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
+      body: mataKuliahVm.state.isLoading && daftar.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : daftar.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Belum ada mata kuliah. Tambahkan mata kuliah terlebih dahulu.',
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () =>
+                          Navigator.pushNamed(context, '/mata-kuliah'),
+                      child: const Text('Kelola Mata Kuliah'),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 20),
-              TextFormField(
-                controller: _judulController,
-                decoration: const InputDecoration(
-                  labelText: 'Judul Tugas',
-                  hintText: 'Masukkan judul tugas',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.assignment_outlined),
+            )
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      controller: _judulController,
+                      decoration: const InputDecoration(
+                        labelText: 'Judul Tugas',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.assignment_outlined),
+                      ),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'Judul tugas wajib diisi.'
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<int>(
+                      value: idValid ? _mataKuliahId : null,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Mata Kuliah',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.book_outlined),
+                      ),
+                      items: daftar
+                          .map(
+                            (MataKuliah m) => DropdownMenuItem<int>(
+                              value: m.id,
+                              child: Text(m.nama),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) => setState(() => _mataKuliahId = v),
+                      validator: (v) => v == null ? 'Pilih mata kuliah.' : null,
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _deskripsiController,
+                      maxLines: 4,
+                      decoration: const InputDecoration(
+                        labelText: 'Deskripsi (opsional)',
+                        border: OutlineInputBorder(),
+                        alignLabelWithHint: true,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: _pilihTanggal,
+                      icon: const Icon(Icons.calendar_month),
+                      label: Text(
+                        _deadline == null
+                            ? 'Pilih deadline'
+                            : 'Deadline: ${_deadline!.day}/${_deadline!.month}/${_deadline!.year}',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.all(16),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    FilledButton.icon(
+                      onPressed: _menyimpan ? null : _simpan,
+                      icon: _menyimpan
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: Text(_menyimpan ? 'Menyimpan...' : 'Simpan Tugas'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.all(16),
+                      ),
+                    ),
+                  ],
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Judul tugas wajib diisi';
-                  }
-                  return null;
-                },
               ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                value: mataKuliah,
-                decoration: const InputDecoration(
-                  labelText: 'Mata Kuliah',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.book_outlined),
-                ),
-                items: daftarMataKuliah.map((item) {
-                  return DropdownMenuItem(
-                    value: item,
-                    child: Text(item),
-                  );
-                }).toList(),
-                onChanged: (value) {
-                  setState(() => mataKuliah = value);
-                },
-                validator: (value) =>
-                    value == null ? 'Pilih mata kuliah' : null,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _deskripsiController,
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  labelText: 'Deskripsi',
-                  hintText: 'Tambahkan deskripsi tugas',
-                  border: OutlineInputBorder(),
-                  alignLabelWithHint: true,
-                ),
-              ),
-              const SizedBox(height: 16),
-              InkWell(
-                onTap: pilihTanggal,
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Deadline',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.calendar_month),
-                  ),
-                  child: Text(
-                    deadline == null
-                        ? 'Pilih tanggal deadline'
-                        : '${deadline!.day}/${deadline!.month}/${deadline!.year}',
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: FilledButton.icon(
-                  onPressed: simpanTugas,
-                  icon: const Icon(Icons.save_outlined),
-                  label: const Text('Simpan Tugas'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 }

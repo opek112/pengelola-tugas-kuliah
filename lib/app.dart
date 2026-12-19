@@ -1,19 +1,15 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'data/repositories/tugas_repository.dart';
-import 'view/beranda_page.dart';
+import 'view/beranda_page.dart' as beranda;
+import 'view/mata_kuliah_page.dart' as mata_kuliah;
+import 'view/tugas_list_page.dart';
 import 'viewmodel/mata_kuliah_view_model.dart';
 import 'viewmodel/tugas_view_model.dart';
 
-/// Root aplikasi sekaligus tempat penyediaan ViewModel melalui Provider.
-/// Repository dipilih dan disiapkan di main.dart oleh lapisan aplikasi.
 class PengelolaTugasApp extends StatelessWidget {
-  const PengelolaTugasApp({
-    super.key,
-    required this.repository,
-  });
+  const PengelolaTugasApp({super.key, required this.repository});
 
   final TugasRepository repository;
 
@@ -35,7 +31,11 @@ class PengelolaTugasApp extends StatelessWidget {
           colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
           useMaterial3: true,
         ),
-        home: const BerandaPage(),
+        routes: {
+          '/tugas': (_) => const TugasListPage(),
+          '/mata-kuliah': (_) => const mata_kuliah.MataKuliahPage(),
+        },
+        home: const beranda.BerandaPage(),
       ),
     );
   }

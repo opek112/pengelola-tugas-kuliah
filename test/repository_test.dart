@@ -57,7 +57,7 @@ void main() {
       Tugas(mataKuliahId: idMk, judul: 'ERD', tenggat: tenggat),
     );
 
-    expect(
+    await expectLater(
       () => repo.deleteMatkul(idMk),
       throwsA(isA<MataKuliahMasihDipakaiException>()),
     );
@@ -65,11 +65,54 @@ void main() {
     await helper.tutup();
   });
 
+  test('CRUD tugas dan mata kuliah berjalan melalui SQLite', () async {
+    final helper = DatabaseHelper(pathDb: pathDb);
+    final repo = SqliteTugasRepository(helper);
+
+    final idMk = await repo.insertMatkul(
+      const MataKuliah(nama: 'Pemrograman Mobile'),
+    );
+    expect((await repo.getAllMatkul()).single.nama, 'Pemrograman Mobile');
+
+    await repo.updateMatkul(
+      MataKuliah(id: idMk, nama: 'Pemrograman Mobile Lanjut'),
+    );
+    expect(
+      (await repo.getAllMatkul()).single.nama,
+      'Pemrograman Mobile Lanjut',
+    );
+
+    final idTugas = await repo.insertTugas(
+      Tugas(mataKuliahId: idMk, judul: 'Tugas awal', tenggat: tenggat),
+    );
+    expect((await repo.getAllTugas()).single.judul, 'Tugas awal');
+
+    await repo.updateTugas(
+      Tugas(
+        id: idTugas,
+        mataKuliahId: idMk,
+        judul: 'Tugas diperbarui',
+        deskripsi: 'Deskripsi baru',
+        tenggat: tenggat,
+        status: StatusTugas.selesai,
+      ),
+    );
+    final hasilUbah = (await repo.getAllTugas()).single;
+    expect(hasilUbah.judul, 'Tugas diperbarui');
+    expect(hasilUbah.status, StatusTugas.selesai);
+
+    await repo.deleteTugas(idTugas);
+    expect(await repo.getAllTugas(), isEmpty);
+    await repo.deleteMatkul(idMk);
+    expect(await repo.getAllMatkul(), isEmpty);
+    await helper.tutup();
+  });
+
   test('foreign key menolak tugas untuk mata kuliah yang tidak ada', () async {
     final helper = DatabaseHelper(pathDb: pathDb);
     final repo = SqliteTugasRepository(helper);
 
-    expect(
+    await expectLater(
       () => repo.insertTugas(
         Tugas(mataKuliahId: 999, judul: 'Yatim', tenggat: tenggat),
       ),
