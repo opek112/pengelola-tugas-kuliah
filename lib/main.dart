@@ -10,7 +10,7 @@ import 'data/repositories/tugas_repository.dart';
 /// true  = data di memori (cepat, bisa jalan di Chrome, TIDAK tersimpan permanen)
 /// false = SQLite sungguhan (jalankan di emulator Android / HP, bukan Chrome)
 /// Wajib false untuk versi yang dikumpulkan.
-const bool pakaiRepositoryPalsu = true;
+const bool pakaiRepositoryPalsu = false;
 
 /// Isi data contoh fiktif saat database masih kosong.
 const bool isiDataContoh = true;

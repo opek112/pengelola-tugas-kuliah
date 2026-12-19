@@ -57,7 +57,7 @@ void main() {
       Tugas(mataKuliahId: idMk, judul: 'ERD', tenggat: tenggat),
     );
 
-    expect(
+    await expectLater(
       () => repo.deleteMatkul(idMk),
       throwsA(isA<MataKuliahMasihDipakaiException>()),
     );
@@ -69,7 +69,7 @@ void main() {
     final helper = DatabaseHelper(pathDb: pathDb);
     final repo = SqliteTugasRepository(helper);
 
-    expect(
+    await expectLater(
       () => repo.insertTugas(
         Tugas(mataKuliahId: 999, judul: 'Yatim', tenggat: tenggat),
       ),
